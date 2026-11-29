@@ -15,6 +15,9 @@ env:
   ALLOW_FLIGHT: "true"   # Create contraptions and Aeronautics trip the flight kick otherwise
   VIEW_DISTANCE: "12"
   SPAWN_PROTECTION: "0"
+  # Run over RCON on every start; gamerules live in the world, so this just keeps them set.
+  RCON_CMDS_STARTUP: |-
+    gamerule playersSleepingPercentage 50
 
 # Early version of the pack, generated from the CurseForge profile. Replace with the full
 # profile export's manifest.json (as YAML) when it's ready; file IDs pin each mod.
