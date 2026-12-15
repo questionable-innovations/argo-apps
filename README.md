@@ -68,7 +68,7 @@ so there is nothing to generate.
 | `apps/games` | `games` | caleb-mc, vanilla-mc, divine-journey, mc-router |
 | `apps/minecraft` | `games` | craft |
 | `apps/projects/<ns>` | `rebnz`, `russell`, `default` | docuseal, domainmod, grafana, uptime-kuma, pingvin-share, stirling-pdf, tailscale, falderia, mcp-servers, ghost |
-| `apps/infra` | various | cert-manager, gpu-operator, ingress-nginx, traefik, keel, sealed-secrets, nextcloud, democratic-csi ×2 |
+| `apps/infra` | various | cert-manager, gpu-operator, ingress-nginx, traefik, keel, sealed-secrets, nextcloud, democratic-csi ×2, cloudflared, kubeslop |
 
 `tdarr` is one Application covering the `tdarr` and `tdarr-node` StatefulSets, the two
 pause/unpause CronJobs, and the `tdarr-scaler` ServiceAccount/Role/RoleBinding they use.
@@ -119,7 +119,7 @@ Before the first sync:
 
 ## Helm
 
-The nine `apps/infra` Applications consume **upstream charts directly** — nothing is forked or
+Apart from `cloudflared` and `kubeslop`, which are plain manifests, the `apps/infra` Applications consume **upstream charts directly** — nothing is forked or
 vendored. Each uses Argo's two-source pattern: the chart from its own repo, plus this repo
 mounted as `$values` so the values file stays editable here.
 
@@ -204,6 +204,41 @@ occ richdocuments:activate-config
 
 Chart upgrades move Nextcloud itself: it only supports upgrading one major version at a time, so
 do not skip chart versions that span more than one.
+
+## Cloudflare tunnel
+
+`cloudflared` is one pod holding one tunnel for every service published through Cloudflare. It dials
+out, so these services need no port-forward, Ingress or certificate. The routes are not in git: the
+tunnel is managed in the Cloudflare dashboard. To add a service, add a public hostname to the tunnel
+there, with this as its service:
+
+```
+http://<service>.<namespace>.svc.cluster.local:<port>
+```
+
+Cloudflare creates the DNS record, and the running pod picks the route up without a sync. Everything
+routed here is on the public internet, with only the service's own sign-in in front of it.
+
+| Hostname | Service |
+|---|---|
+| `kubeslop.qinnovate.nz` | `http://kubeslop.kubeslop.svc.cluster.local:80` |
+
+The tunnel's token is the SealedSecret `cloudflared-token`. To replace it, copy the token from the
+dashboard and run this on a Mac, then sync and restart the pod:
+
+```sh
+pbpaste | grep -oE 'eyJ[A-Za-z0-9+/=_-]+' | head -1 | tr -d '\n' \
+  | kubectl create secret generic cloudflared-token -n cloudflared \
+    --from-file=token=/dev/stdin --dry-run=client -o yaml \
+  | kubeseal --context martin --format yaml > apps/infra/cloudflared/token.sealed.yaml
+```
+
+### kubeslop
+
+[kubeslop](https://github.com/LaSpruca/kubeslop) is served at **https://kubeslop.qinnovate.nz** with
+**no sign-in**. Anyone can read the cluster through it: workloads, ConfigMaps, pod logs and plain
+`env` values, but not Secrets, and nothing can be changed. So credentials must be in Secrets, never in
+a plain `env` value or a ConfigMap, and must not be logged.
 
 ## Secrets
 
