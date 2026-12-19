@@ -11,7 +11,7 @@ spec:
     # kubeslop's own chart, pinned. OCI, so it needs bootstrap/repositories.yaml.
     - repoURL: ghcr.io/laspruca/charts
       chart: kubeslop
-      targetRevision: "0.2.1"
+      targetRevision: "0.2.2"
       helm:
         releaseName: kubeslop
         valueFiles:
