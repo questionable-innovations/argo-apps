@@ -1,0 +1,87 @@
+# kube-prometheus-stack — chart https://prometheus-community.github.io/helm-charts, pinned to
+# 94.5.0 (prometheus-operator v0.95.2).
+#
+# Prometheus for the cluster, storing metrics on k3s itself. The chart brings:
+#   - prometheus-operator, and its CRDs (ServiceMonitor, PodMonitor, PrometheusRule, ...)
+#   - one Prometheus, `prometheus-kube-prometheus-stack-prometheus-0`
+#   - node-exporter on every node (host CPU, memory, disk, network)
+#   - kube-state-metrics (Deployments, Pods, PVCs, ... as metrics)
+#   - scrape configs for the API server, kubelet/cAdvisor (per-container usage) and CoreDNS
+# plus, from manifests/ next to this file, the GPUs (dcgm-exporter) and Traefik.
+#
+# Left out: Grafana and Alertmanager. Point a Grafana at the in-cluster URL:
+#   http://kube-prometheus-stack-prometheus.monitoring.svc:9090
+# The UI is not exposed outside the cluster (Prometheus has no sign-in). To look at it:
+#   kubectl --context martin -n monitoring port-forward svc/kube-prometheus-stack-prometheus 9090
+
+# The admission webhook's TLS cert comes from cert-manager instead of the chart's
+# certgen Jobs (Helm hooks), which Argo re-runs on every sync.
+prometheusOperator:
+  admissionWebhooks:
+    certManager:
+      enabled: true
+
+prometheus:
+  prometheusSpec:
+    # Keep 30 days, capped well under the volume so compaction always has room. Whichever limit
+    # is hit first wins: when the disk cap is reached the oldest blocks go first.
+    retention: 30d
+    retentionSize: 45GiB
+
+    # Pick up every ServiceMonitor/PodMonitor/PrometheusRule/Probe/ScrapeConfig in any namespace.
+    # By default the chart only selects ones labelled `release: kube-prometheus-stack`, so a
+    # monitor added by another app (or another chart) would be silently ignored.
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    probeSelectorNilUsesHelmValues: false
+    scrapeConfigSelectorNilUsesHelmValues: false
+
+    # The TSDB is on the k3s node's own disk: Prometheus does not support NFS, so app-data and
+    # bulk-storage are out. local-path is node-bound, so pin to k3s (the always-on node) rather
+    # than let the first schedule decide where the data lives forever.
+    nodeSelector:
+      kubernetes.io/hostname: k3s
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: local-path
+          accessModes: [ReadWriteOnce]
+          resources:
+            requests:
+              # local-path does not enforce this; retentionSize above is the real cap.
+              storage: 50Gi
+
+    resources:
+      requests:
+        cpu: 200m
+        memory: 1Gi
+      limits:
+        memory: 4Gi
+
+alertmanager:
+  enabled: false
+
+grafana:
+  enabled: false
+
+# k3s runs the controller manager, scheduler and kube-proxy inside the k3s binary, with their
+# metrics bound to 127.0.0.1, and this cluster has no etcd (single server, kine/SQLite).
+# Scraping them would only produce permanently-down targets, so skip them and their rules.
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false
+kubeEtcd:
+  enabled: false
+
+defaultRules:
+  rules:
+    alertmanager: false
+    etcd: false
+    kubeControllerManager: false
+    kubeProxy: false
+    kubeSchedulerAlerting: false
+    kubeSchedulerRecording: false

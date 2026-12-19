@@ -68,7 +68,7 @@ so there is nothing to generate.
 | `apps/games` | `games` | caleb-mc, vanilla-mc, divine-journey, mc-router |
 | `apps/minecraft` | `games` | craft |
 | `apps/projects/<ns>` | `rebnz`, `russell`, `default` | docuseal, domainmod, grafana, uptime-kuma, pingvin-share, stirling-pdf, tailscale, falderia, mcp-servers, ghost |
-| `apps/infra` | various | cert-manager, gpu-operator, ingress-nginx, traefik, keel, sealed-secrets, nextcloud, democratic-csi ×2, cloudflared, kubeslop |
+| `apps/infra` | various | cert-manager, gpu-operator, ingress-nginx, traefik, keel, sealed-secrets, nextcloud, democratic-csi ×2, cloudflared, kubeslop, kube-prometheus-stack |
 
 `tdarr` is one Application covering the `tdarr` and `tdarr-node` StatefulSets, the two
 pause/unpause CronJobs, and the `tdarr-scaler` ServiceAccount/Role/RoleBinding they use.
@@ -135,6 +135,7 @@ mounted as `$values` so the values file stays editable here.
 | sealed-secrets | `bitnami.github.io/sealed-secrets/sealed-secrets` | `2.22.0` | New install, in `kube-system`; see "Secrets" |
 | nextcloud | `nextcloud.github.io/helm/nextcloud` | `9.4.5` | New install; see "Nextcloud" below |
 | kubeslop | `ghcr.io/laspruca/charts/kubeslop` (OCI) | `0.1.1` | **Migration** — was plain manifests; see "kubeslop" below |
+| kube-prometheus-stack | `prometheus-community.github.io/helm-charts/kube-prometheus-stack` | `94.5.0` | New install, in `monitoring`; see "Prometheus" below |
 
 Charts from an OCI registry, such as kubeslop's, also need an entry in
 `bootstrap/repositories.yaml` (applied by hand, like `projects.yaml`), and the registry address
@@ -209,6 +210,38 @@ occ richdocuments:activate-config
 
 Chart upgrades move Nextcloud itself: it only supports upgrading one major version at a time, so
 do not skip chart versions that span more than one.
+
+### Prometheus
+
+`kube-prometheus-stack` runs Prometheus in `monitoring`, keeping metrics for **30 days, capped at
+45GiB**, on a 50Gi `local-path` volume on k3s (Prometheus does not support NFS, so not TrueNAS).
+It is pinned to k3s so the data never strands on quentin. It scrapes the nodes (node-exporter),
+kube-state-metrics, the kubelets and cAdvisor (per-container CPU/memory), the API server and
+CoreDNS. Grafana and Alertmanager are switched off.
+
+There is no Ingress, because Prometheus has no sign-in. From inside the cluster (e.g. a Grafana
+data source) it is `http://kube-prometheus-stack-prometheus.monitoring.svc:9090`; from a laptop:
+
+```sh
+kubectl --context martin -n monitoring port-forward svc/kube-prometheus-stack-prometheus 9090
+```
+
+It also scrapes the **GPUs** (NVIDIA's dcgm-exporter, which gpu-operator already runs on both GPU
+nodes: utilisation, memory, temperature, power, and which pod is using the card) and **Traefik**
+(requests, status codes and latency per entrypoint and backend service). Their ServiceMonitor and
+PodMonitor are in `apps/infra/kube-prometheus-stack/manifests/`, synced as a third source, rather
+than switched on in the traefik and gpu-operator charts. Those apps then don't depend on the
+prometheus-operator CRDs. The traefik chart would refuse to render without them, breaking the
+cluster entrypoint's Application. Don't also turn on the charts' own monitors, or everything is
+scraped twice.
+
+It picks up every ServiceMonitor, PodMonitor and PrometheusRule in any namespace, not only ones
+labelled for the chart. To scrape a new app, give it a ServiceMonitor next to its manifests.
+
+k3s builds the controller manager, scheduler and kube-proxy into its own binary with their metrics
+on 127.0.0.1, and this cluster has no etcd, so those scrape jobs and their rules are disabled.
+
+The metrics are not backed up: losing the k3s disk loses the history.
 
 ## Cloudflare tunnel
 
