@@ -9,3 +9,14 @@ clusterName: martin
 hosts: [kubeslop.qinnovate.nz]
 # Cloudflare Access is the sign-in. Without it in front, this would show the cluster to anyone.
 allowWithoutSignIn: true
+
+rbac:
+  extraRules:
+    # The usage charts query Prometheus (apps/infra/kube-prometheus-stack) through the API
+    # server's service proxy; without this kubeslop silently falls back to its own short history.
+    # Pinned to that one service: an unscoped services/proxy would let anyone Access lets in GET
+    # any HTTP service in the cluster. The name must include the port, as the proxy path does.
+    - apiGroups: [""]
+      resources: [services/proxy]
+      resourceNames: ["prometheus-operated:http-web"]
+      verbs: [get]
