@@ -10,9 +10,10 @@ the live cluster at time of writing. Nothing here is aspirational; it is what is
 ## Layout
 
 ```
-bootstrap/            Applied by hand once; everything else follows from it
+bootstrap/            Synced by `root`, which manages itself; applied by hand only on a new install
   projects.yaml       AppProjects (bootstrap / infra / media / projects / games)
-  root.yaml           The app-of-apps root -> bootstrap/apps/
+  repositories.yaml   Chart repositories Argo CD must be told about (OCI)
+  root.yaml           The app-of-apps root -> everything under bootstrap/, itself included
   apps/               media/games/minecraft/projects ApplicationSets, the infra group Application, static
 
 apps/
@@ -138,8 +139,8 @@ mounted as `$values` so the values file stays editable here.
 | kube-prometheus-stack | `prometheus-community.github.io/helm-charts/kube-prometheus-stack` | `94.5.0` | New install, in `monitoring`; see "Prometheus" below |
 
 Charts from an OCI registry, such as kubeslop's, also need an entry in
-`bootstrap/repositories.yaml` (applied by hand, like `projects.yaml`), and the registry address
-without a scheme in the project's `sourceRepos`.
+`bootstrap/repositories.yaml`, and the registry address without a scheme in the project's
+`sourceRepos`. Both are synced by `root`, so pushing them is enough.
 
 `gpu-operator` sets `helm.releaseName: gpu-operator-1722298273` to preserve the generated names
 of the node-feature-discovery sub-chart resources already in the cluster. Do not "tidy" this —
@@ -288,7 +289,8 @@ without it.
 
 **Moving from the old plain manifests**, once:
 
-1. `kubectl --context martin apply -n argocd -f bootstrap/projects.yaml -f bootstrap/repositories.yaml`
+1. The OCI repository and the `infra` project's `sourceRepos` entry are synced by `root`; check it is
+   Synced.
 2. The chart labels the Deployment differently, and a Deployment's selector can't be changed, so
    the first sync fails on it unless it is replaced. Sync with **Replace** ticked (or
    `kubectl --context martin -n kubeslop delete deployment kubeslop` just before syncing). kubeslop
@@ -351,13 +353,25 @@ Auto-sync is **deliberately off** on every app Application. The root app and the
 Applications/ApplicationSets self-sync (they only manage Argo objects); the leaf apps do not, so that the first diff of each can
 be eyeballed before anything is written to a live workload.
 
+`root` syncs all of `bootstrap/`, including its own Application, so the AppProjects, the chart
+repositories and the group Applications all change by pushing to `main`. Nothing is applied by
+hand again. The two commands below are only for a brand-new Argo CD install:
+
 ```sh
 kubectl --context martin create namespace argocd
 # install Argo CD itself, then:
-kubectl --context martin apply -f bootstrap/projects.yaml
-kubectl --context martin apply -f bootstrap/repositories.yaml
-kubectl --context martin apply -f bootstrap/root.yaml
+kubectl --context martin apply -n argocd -f bootstrap/projects.yaml
+kubectl --context martin apply -n argocd -f bootstrap/root.yaml
 ```
+
+`projects.yaml` goes first because `root` belongs to the `bootstrap` project. `root` then syncs
+`repositories.yaml` and the rest itself.
+
+`root` and the AppProjects are `Prune=false`. Removing one from git leaves it in the cluster;
+delete it by hand if that was meant. (`root` pruning itself would delete every Application
+through its finalizer.) A change that widens the `bootstrap` project and also adds an object only
+the wider project allows fails its first sync, because the live project is checked first: push
+the project change on its own, or apply `projects.yaml` by hand that once.
 
 The root app creates the ApplicationSets and the infra group Application, which together create
 the 35 leaf Applications. They will

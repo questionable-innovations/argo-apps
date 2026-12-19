@@ -1,12 +1,23 @@
 # AppProjects. These scope what each group of Applications is allowed to touch, so a mistake in
 # a media manifest can't reach into cluster-scoped resources or another namespace.
+#
+# Synced by `root` (see root.yaml). Each project is Prune=false, so deleting or renaming one here
+# leaves the live one in place rather than orphaning every Application in it, and sync-wave -1, so
+# a new project exists before the Applications that use it.
+#
+# Root checks a change against the `bootstrap` project as it is live, before applying it. So a
+# change that both widens `bootstrap` and adds something only the wider project allows fails its
+# first sync: apply this file by hand once, or push the project change first.
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
 metadata:
   name: bootstrap
   namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
+    argocd.argoproj.io/sync-wave: "-1"
 spec:
-  description: App-of-apps roots. Only ever manages Argo CD Applications and ApplicationSets.
+  description: App-of-apps roots. Manages only Argo CD's own objects in the argocd namespace.
   sourceRepos:
     - https://github.com/LaSpruca/argo-apps.git
   destinations:
@@ -19,12 +30,18 @@ spec:
       kind: ApplicationSet
     - group: argoproj.io
       kind: AppProject
+    # Repository credentials (repositories.yaml).
+    - group: ''
+      kind: Secret
 ---
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
 metadata:
   name: infra
   namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
+    argocd.argoproj.io/sync-wave: "-1"
 spec:
   description: Cluster infrastructure. Needs cluster-scoped resources (CRDs, RBAC, webhooks).
   sourceRepos:
@@ -55,6 +72,9 @@ kind: AppProject
 metadata:
   name: media
   namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
+    argocd.argoproj.io/sync-wave: "-1"
 spec:
   description: Media stack (Plex and friends).
   sourceRepos:
@@ -71,6 +91,9 @@ kind: AppProject
 metadata:
   name: games
   namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
+    argocd.argoproj.io/sync-wave: "-1"
 spec:
   description: Game servers.
   sourceRepos:
@@ -87,6 +110,9 @@ kind: AppProject
 metadata:
   name: projects
   namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
+    argocd.argoproj.io/sync-wave: "-1"
 spec:
   description: Self-hosted projects and tools, spread across the rebnz/russell/default namespaces.
   sourceRepos:

@@ -1,6 +1,6 @@
-# Chart repositories that Argo CD has to be told about, applied by hand like projects.yaml:
-#
-#   kubectl apply -n argocd -f bootstrap/repositories.yaml
+# Chart repositories that Argo CD has to be told about. Synced by `root` (see root.yaml); never
+# put credentials here, it is a plain Secret in git. A private repository's Secret goes in as a
+# SealedSecret instead.
 #
 # Plain HTTPS chart repositories need nothing here. OCI registries do: without enableOCI, Argo CD
 # treats the address as a classic chart repository and finds no index.yaml.
@@ -9,6 +9,8 @@ kind: Secret
 metadata:
   name: repo-laspruca-charts
   namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
   labels:
     argocd.argoproj.io/secret-type: repository
 stringData:

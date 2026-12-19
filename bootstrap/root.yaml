@@ -1,16 +1,22 @@
-# The single Application you apply by hand. Everything else follows from it.
+# The app-of-apps root. It syncs everything under bootstrap/, itself included: this file, the
+# AppProjects, the chart repositories, and bootstrap/apps/ (one Application or ApplicationSet per
+# group, each of which syncs its own part of apps/). So a change to any of them is a git push.
 #
-#   kubectl apply -n argocd -f bootstrap/projects.yaml
-#   kubectl apply -n argocd -f bootstrap/root.yaml
+# It is applied by hand only on a brand-new Argo CD install, after which it manages itself:
 #
-# It syncs bootstrap/apps/, which holds one Application per group. Each of those in turn syncs
-# apps/<group>/, picking up the per-app Applications there (recurse=false, so the manifest
-# subdirectories next to them are left to the apps themselves).
+#   kubectl --context martin apply -n argocd -f bootstrap/projects.yaml
+#   kubectl --context martin apply -n argocd -f bootstrap/root.yaml
+#
+# projects.yaml goes first because root lives in the `bootstrap` project and can't sync until it
+# exists. Prune=false on this Application: root pruning itself would cascade-delete every
+# Application through the finalizer, and with them the workloads.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
   name: root
   namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
   finalizers:
     - resources-finalizer.argocd.argoproj.io
 spec:
@@ -18,9 +24,9 @@ spec:
   source:
     repoURL: https://github.com/LaSpruca/argo-apps.git
     targetRevision: main
-    path: bootstrap/apps
+    path: bootstrap
     directory:
-      recurse: false
+      recurse: true
   destination:
     server: https://kubernetes.default.svc
     namespace: argocd
