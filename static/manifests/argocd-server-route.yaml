@@ -1,0 +1,94 @@
+# Exposes the Argo CD UI/API at https://argocd.qinnovate.nz through Traefik.
+#
+# Argo CD itself is installed from upstream manifests and is not managed by this repo; only these
+# routing objects and the one argocd-cmd-params-cm key in argocd-cmd-params-cm.yaml are.
+#
+# argocd-server runs with `server.insecure: "true"` (plain HTTP on its port 80/8080). Traefik
+# terminates the public Let's Encrypt cert and forwards over cleartext inside the cluster. It
+# has to be plaintext: argocd-server's own TLS only negotiates http/1.1 via ALPN, so a TLS
+# backend hop always downgrades native gRPC to HTTP/1.1, where argocd-server answers 404 and the
+# CLI falls back to gRPC-web with a warning.
+#
+# Two routes, because argocd-server sorts each *connection* into gRPC or HTTP by its first
+# request. Native gRPC (Content-Type exactly `application/grpc`) gets its own h2c service, so it
+# never shares a backend connection with UI/gRPC-web traffic, which goes over HTTP/1.1. This is
+# the layout in the Argo CD docs (operator-manual/ingress, "Traefik").
+#
+# This is a Traefik IngressRoute, not an `ingressClassName: nginx` Ingress, so ingress-nginx does
+# not serve Argo CD. To fall back to ingress-nginx, see apps/infra/traefik/values.yaml and
+# restore an Ingress with `backend-protocol: HTTP` (gRPC-web only).
+#
+# The CLI uses native gRPC; --grpc-web still works too:
+#   argocd login argocd.qinnovate.nz
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: argocd-server
+  namespace: argocd
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - kind: Rule
+      match: Host(`argocd.qinnovate.nz`)
+      priority: 10
+      services:
+        - name: argocd-server
+          port: 80
+    - kind: Rule
+      match: Host(`argocd.qinnovate.nz`) && Header(`Content-Type`, `application/grpc`)
+      priority: 11
+      services:
+        - name: argocd-server
+          port: 80
+          scheme: h2c
+  tls:
+    secretName: argocd-ingress-tls
+---
+# Plain-HTTP requests redirect to HTTPS, as `ssl-redirect` did on the old Ingress. Priority 1 so
+# cert-manager's HTTP-01 solver Ingress (/.well-known/acme-challenge/...) always wins over it.
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: argocd-server-http
+  namespace: argocd
+spec:
+  entryPoints:
+    - web
+  routes:
+    - kind: Rule
+      match: Host(`argocd.qinnovate.nz`)
+      priority: 1
+      middlewares:
+        - name: argocd-https-redirect
+      services:
+        - name: argocd-server
+          port: 80
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: argocd-https-redirect
+  namespace: argocd
+spec:
+  redirectScheme:
+    scheme: https
+    permanent: true
+---
+# IngressRoutes don't trigger cert-manager's ingress-shim, so the certificate is declared
+# directly. Same name and secret as the one the old Ingress generated, so the existing cert is
+# reused rather than reissued.
+# Not `argocd-server-tls`: argocd-server picks that name up as its own serving cert.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: argocd-ingress-tls
+  namespace: argocd
+spec:
+  secretName: argocd-ingress-tls
+  dnsNames:
+    - argocd.qinnovate.nz
+  issuerRef:
+    group: cert-manager.io
+    kind: ClusterIssuer
+    name: letsencrypt-prod

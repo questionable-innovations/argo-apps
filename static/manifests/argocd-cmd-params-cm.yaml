@@ -1,0 +1,13 @@
+# The one Argo CD setting this repo owns. The ConfigMap itself comes from the upstream install;
+# `static` syncs with server-side apply, so Argo manages only this key and leaves the rest alone.
+#
+# `server.insecure` makes argocd-server serve plain HTTP so Traefik can reach it over h2c for
+# native gRPC. See argocd-server-route.yaml. argocd-server reads this only at startup:
+#   kubectl --context martin -n argocd rollout restart deployment argocd-server
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-cmd-params-cm
+  namespace: argocd
+data:
+  server.insecure: "true"
