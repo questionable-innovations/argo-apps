@@ -382,15 +382,29 @@ pod labels pasted onto it (the stale ones were stripped here). Both reproduced a
 
 ## Argo CD UI
 
-Argo CD itself is installed from upstream manifests and is not managed here. The one exception
-is `static/manifests/argocd-ingress.yaml`, which serves it at **https://argocd.qinnovate.nz**.
-nginx terminates the Let's Encrypt cert and re-encrypts to `argocd-server`'s own TLS
-(`backend-protocol: HTTPS`), so Argo's server config is untouched. The CLI must use gRPC-web
-through nginx:
+Argo CD itself is installed from upstream manifests and is not managed here, with two
+exceptions in `static/manifests/`:
+
+- `argocd-server-route.yaml` serves it at **https://argocd.qinnovate.nz**: a Traefik
+  IngressRoute, the HTTP→HTTPS redirect, and the `argocd-ingress-tls` Certificate.
+- `argocd-cmd-params-cm.yaml` sets `server.insecure: "true"` (just that key, via server-side
+  apply), so argocd-server serves plain HTTP inside the cluster.
+
+Traefik terminates the Let's Encrypt cert and forwards over cleartext. Requests with
+`Content-Type: application/grpc` go to a separate h2c service, so native gRPC reaches
+argocd-server as HTTP/2. Everything else (the UI, gRPC-web) goes over HTTP/1.1. The old setup
+re-encrypted to argocd-server's own TLS. That TLS only negotiates HTTP/1.1, so native gRPC got
+a 404 and the CLI fell back to gRPC-web with a warning.
+
+The CLI needs no flags:
 
 ```sh
-argocd login argocd.qinnovate.nz --grpc-web
+argocd login argocd.qinnovate.nz
 ```
+
+This is a Traefik CRD, not an `ingressClassName: nginx` Ingress, so the ingress-nginx fallback
+does not cover Argo CD. argocd-server reads `argocd-cmd-params-cm` only at startup: after
+changing it, run `kubectl --context martin -n argocd rollout restart deployment argocd-server`.
 
 ## Pinned NodePorts
 
