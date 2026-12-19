@@ -21,12 +21,12 @@ spec:
         releaseName: gpu-operator-1722298273
         valueFiles:
           - $values/apps/infra/gpu-operator/values.yaml
-    - repoURL: https://github.com/LaSpruca/argo-apps.git
+    - repoURL: https://github.com/questionable-innovations/argo-apps.git
       targetRevision: main
       ref: values
     # Plain manifests that belong with the operator but aren't part of the chart
     # (the time-slicing ConfigMap).
-    - repoURL: https://github.com/LaSpruca/argo-apps.git
+    - repoURL: https://github.com/questionable-innovations/argo-apps.git
       targetRevision: main
       path: apps/infra/gpu-operator/manifests
   destination:

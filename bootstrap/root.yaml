@@ -22,7 +22,7 @@ metadata:
 spec:
   project: bootstrap
   source:
-    repoURL: https://github.com/LaSpruca/argo-apps.git
+    repoURL: https://github.com/questionable-innovations/argo-apps.git
     targetRevision: main
     path: bootstrap
     directory:

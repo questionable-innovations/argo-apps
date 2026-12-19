@@ -17,7 +17,7 @@ spec:
         releaseName: bulk-storage
         valueFiles:
           - $values/apps/infra/democratic-csi-bulk-storage/values.yaml
-    - repoURL: https://github.com/LaSpruca/argo-apps.git
+    - repoURL: https://github.com/questionable-innovations/argo-apps.git
       targetRevision: main
       ref: values
   destination:

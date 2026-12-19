@@ -11,7 +11,7 @@ spec:
   goTemplateOptions: ["missingkey=error"]
   generators:
     - git:
-        repoURL: https://github.com/LaSpruca/argo-apps.git
+        repoURL: https://github.com/questionable-innovations/argo-apps.git
         revision: main
         directories:
           - path: apps/minecraft/*
@@ -26,14 +26,14 @@ spec:
     spec:
       project: games
       sources:
-        - repoURL: https://github.com/LaSpruca/argo-apps.git
+        - repoURL: https://github.com/questionable-innovations/argo-apps.git
           targetRevision: main
           path: charts/minecraft
           helm:
             releaseName: '{{ .path.basename }}'
             valueFiles:
               - '$values/{{ .path.path }}/values.yaml'
-        - repoURL: https://github.com/LaSpruca/argo-apps.git
+        - repoURL: https://github.com/questionable-innovations/argo-apps.git
           targetRevision: main
           ref: values
       destination:

@@ -16,7 +16,7 @@ spec:
         releaseName: kubeslop
         valueFiles:
           - $values/apps/infra/kubeslop/values.yaml
-    - repoURL: https://github.com/LaSpruca/argo-apps.git
+    - repoURL: https://github.com/questionable-innovations/argo-apps.git
       targetRevision: main
       ref: values
   destination:

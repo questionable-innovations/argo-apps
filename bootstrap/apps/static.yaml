@@ -15,7 +15,7 @@ metadata:
 spec:
   project: infra
   source:
-    repoURL: https://github.com/LaSpruca/argo-apps.git
+    repoURL: https://github.com/questionable-innovations/argo-apps.git
     targetRevision: main
     path: static/manifests
   destination:

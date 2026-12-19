@@ -16,7 +16,7 @@ spec:
   goTemplateOptions: ["missingkey=error"]
   generators:
     - git:
-        repoURL: https://github.com/LaSpruca/argo-apps.git
+        repoURL: https://github.com/questionable-innovations/argo-apps.git
         revision: main
         directories:
           - path: apps/games/*
@@ -31,7 +31,7 @@ spec:
     spec:
       project: games
       source:
-        repoURL: https://github.com/LaSpruca/argo-apps.git
+        repoURL: https://github.com/questionable-innovations/argo-apps.git
         targetRevision: main
         path: '{{ .path.path }}'
       destination:

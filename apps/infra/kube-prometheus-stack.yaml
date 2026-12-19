@@ -16,11 +16,11 @@ spec:
       helm:
         valueFiles:
           - $values/apps/infra/kube-prometheus-stack/values.yaml
-    - repoURL: https://github.com/LaSpruca/argo-apps.git
+    - repoURL: https://github.com/questionable-innovations/argo-apps.git
       targetRevision: main
       ref: values
     # Scrape targets for other apps' exporters (GPU, Traefik). See the comment in the file.
-    - repoURL: https://github.com/LaSpruca/argo-apps.git
+    - repoURL: https://github.com/questionable-innovations/argo-apps.git
       targetRevision: main
       path: apps/infra/kube-prometheus-stack/manifests
   destination:

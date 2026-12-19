@@ -16,7 +16,7 @@ spec:
       helm:
         valueFiles:
           - $values/apps/infra/keel/values.yaml
-    - repoURL: https://github.com/LaSpruca/argo-apps.git
+    - repoURL: https://github.com/questionable-innovations/argo-apps.git
       targetRevision: main
       ref: values
   destination:
