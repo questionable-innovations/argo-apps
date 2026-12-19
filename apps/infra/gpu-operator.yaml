@@ -5,6 +5,10 @@ metadata:
   namespace: argocd
   finalizers:
     - resources-finalizer.argocd.argoproj.io
+    # Argo adds these because the bundled node-feature-discovery chart has a Helm post-delete
+    # hook (its node-label prune Job). Declared here so infra-apps' self-heal stops removing them.
+    - post-delete-finalizer.argocd.argoproj.io
+    - post-delete-finalizer.argocd.argoproj.io/cleanup
 spec:
   project: infra
   sources:
