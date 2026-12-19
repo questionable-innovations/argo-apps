@@ -37,6 +37,8 @@ spec:
     - https://democratic-csi.github.io/charts/
     - https://bitnami.github.io/sealed-secrets
     - https://nextcloud.github.io/helm/
+    # OCI: no scheme, and see bootstrap/repositories.yaml.
+    - ghcr.io/laspruca/charts
   destinations:
     - server: https://kubernetes.default.svc
       namespace: '*'

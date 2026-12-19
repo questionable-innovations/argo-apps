@@ -1,0 +1,11 @@
+# kubeslop at https://kubeslop.qinnovate.nz, through the Cloudflare tunnel (apps/infra/cloudflared)
+# and behind Cloudflare Access, which decides who can open it. kubeslop itself has no sign-in: it
+# reads as its own service account, the same for everyone Access lets in, so it stays read-only
+# and never reads Secrets. Don't add writes or Secrets here without kubeslop's own sign-in.
+clusterName: martin
+
+# The tunnel's public hostname, set in the Cloudflare dashboard. The server refuses browsers that
+# open it under any other name.
+hosts: [kubeslop.qinnovate.nz]
+# Cloudflare Access is the sign-in. Without it in front, this would show the cluster to anyone.
+allowWithoutSignIn: true

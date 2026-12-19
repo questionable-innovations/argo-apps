@@ -1,0 +1,18 @@
+# Chart repositories that Argo CD has to be told about, applied by hand like projects.yaml:
+#
+#   kubectl apply -n argocd -f bootstrap/repositories.yaml
+#
+# Plain HTTPS chart repositories need nothing here. OCI registries do: without enableOCI, Argo CD
+# treats the address as a classic chart repository and finds no index.yaml.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: repo-laspruca-charts
+  namespace: argocd
+  labels:
+    argocd.argoproj.io/secret-type: repository
+stringData:
+  name: laspruca-charts
+  type: helm
+  url: ghcr.io/laspruca/charts
+  enableOCI: "true"

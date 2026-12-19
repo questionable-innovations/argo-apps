@@ -7,10 +7,18 @@ metadata:
     - resources-finalizer.argocd.argoproj.io
 spec:
   project: infra
-  source:
-    repoURL: https://github.com/LaSpruca/argo-apps.git
-    targetRevision: main
-    path: apps/infra/kubeslop
+  sources:
+    # kubeslop's own chart, pinned. OCI, so it needs bootstrap/repositories.yaml.
+    - repoURL: ghcr.io/laspruca/charts
+      chart: kubeslop
+      targetRevision: "0.1.1"
+      helm:
+        releaseName: kubeslop
+        valueFiles:
+          - $values/apps/infra/kubeslop/values.yaml
+    - repoURL: https://github.com/LaSpruca/argo-apps.git
+      targetRevision: main
+      ref: values
   destination:
     server: https://kubernetes.default.svc
     namespace: kubeslop

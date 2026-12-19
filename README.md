@@ -119,7 +119,7 @@ Before the first sync:
 
 ## Helm
 
-Apart from `cloudflared` and `kubeslop`, which are plain manifests, the `apps/infra` Applications consume **upstream charts directly** — nothing is forked or
+Apart from `cloudflared`, which is plain manifests, the `apps/infra` Applications consume **upstream charts directly** — nothing is forked or
 vendored. Each uses Argo's two-source pattern: the chart from its own repo, plus this repo
 mounted as `$values` so the values file stays editable here.
 
@@ -134,6 +134,11 @@ mounted as `$values` so the values file stays editable here.
 | keel | `charts.keel.sh/keel` | `1.2.3` | **Migration** — was a hand-rolled Deployment |
 | sealed-secrets | `bitnami.github.io/sealed-secrets/sealed-secrets` | `2.22.0` | New install, in `kube-system`; see "Secrets" |
 | nextcloud | `nextcloud.github.io/helm/nextcloud` | `9.4.5` | New install; see "Nextcloud" below |
+| kubeslop | `ghcr.io/laspruca/charts/kubeslop` (OCI) | `0.1.1` | **Migration** — was plain manifests; see "kubeslop" below |
+
+Charts from an OCI registry, such as kubeslop's, also need an entry in
+`bootstrap/repositories.yaml` (applied by hand, like `projects.yaml`), and the registry address
+without a scheme in the project's `sourceRepos`.
 
 `gpu-operator` sets `helm.releaseName: gpu-operator-1722298273` to preserve the generated names
 of the node-feature-discovery sub-chart resources already in the cluster. Do not "tidy" this —
@@ -217,7 +222,8 @@ http://<service>.<namespace>.svc.cluster.local:<port>
 ```
 
 Cloudflare creates the DNS record, and the running pod picks the route up without a sync. Everything
-routed here is on the public internet, with only the service's own sign-in in front of it.
+routed here is on the public internet, with only the service's own sign-in, or a Cloudflare Access
+application, in front of it.
 
 | Hostname | Service |
 |---|---|
@@ -235,10 +241,28 @@ pbpaste | grep -oE 'eyJ[A-Za-z0-9+/=_-]+' | head -1 | tr -d '\n' \
 
 ### kubeslop
 
-[kubeslop](https://github.com/LaSpruca/kubeslop) is served at **https://kubeslop.qinnovate.nz** with
-**no sign-in**. Anyone can read the cluster through it: workloads, ConfigMaps, pod logs and plain
-`env` values, but not Secrets, and nothing can be changed. So credentials must be in Secrets, never in
-a plain `env` value or a ConfigMap, and must not be logged.
+[kubeslop](https://github.com/LaSpruca/kubeslop) is served at **https://kubeslop.qinnovate.nz**,
+behind **Cloudflare Access**, which decides who can open it. kubeslop has no sign-in of its own: it
+reads as its own service account, so everyone Access lets in sees the same thing: workloads,
+ConfigMaps, pod logs and plain `env` values, but not Secrets, and nothing can be changed. So
+credentials must be in Secrets, never in a plain `env` value or a ConfigMap, and must not be logged.
+Removing the Access application would put all of that on the internet.
+
+It is kubeslop's own chart with `apps/infra/kubeslop/values.yaml`. `hosts` must hold the tunnel's
+public hostname: the server refuses browsers that open it under any other name.
+`allowWithoutSignIn` says that something in front signs people in; the chart refuses `hosts`
+without it.
+
+**Moving from the old plain manifests**, once:
+
+1. `kubectl --context martin apply -n argocd -f bootstrap/projects.yaml -f bootstrap/repositories.yaml`
+2. The chart labels the Deployment differently, and a Deployment's selector can't be changed, so
+   the first sync fails on it unless it is replaced. Sync with **Replace** ticked (or
+   `kubectl --context martin -n kubeslop delete deployment kubeslop` just before syncing). kubeslop
+   is down for the few seconds the new pod takes to start.
+3. Sync with **Prune** ticked: the ClusterRole and ClusterRoleBinding are now called
+   `kubeslop-kubeslop`, and the old `kubeslop` ones go. The Service keeps its name, so the tunnel's
+   route needs no change.
 
 ## Secrets
 
@@ -298,6 +322,7 @@ be eyeballed before anything is written to a live workload.
 kubectl --context martin create namespace argocd
 # install Argo CD itself, then:
 kubectl --context martin apply -f bootstrap/projects.yaml
+kubectl --context martin apply -f bootstrap/repositories.yaml
 kubectl --context martin apply -f bootstrap/root.yaml
 ```
 
