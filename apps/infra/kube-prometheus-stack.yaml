@@ -1,0 +1,36 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kube-prometheus-stack
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: infra
+  sources:
+    # The upstream chart, pinned. Values are read from this repo via the `values` ref below,
+    # so the chart is never forked or vendored.
+    - repoURL: https://prometheus-community.github.io/helm-charts
+      chart: kube-prometheus-stack
+      targetRevision: "94.5.0"
+      helm:
+        valueFiles:
+          - $values/apps/infra/kube-prometheus-stack/values.yaml
+    - repoURL: https://github.com/LaSpruca/argo-apps.git
+      targetRevision: main
+      ref: values
+    # Scrape targets for other apps' exporters (GPU, Traefik). See the comment in the file.
+    - repoURL: https://github.com/LaSpruca/argo-apps.git
+      targetRevision: main
+      path: apps/infra/kube-prometheus-stack/manifests
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    # Auto-sync is deliberately off until each app's first diff has been reviewed.
+    # See README.md "Adopting the live cluster" before enabling it.
+    syncOptions:
+      - CreateNamespace=true
+      # Required here, not just house style: the operator's CRDs are larger than the 256KiB
+      # last-applied-configuration annotation that client-side apply writes.
+      - ServerSideApply=true

@@ -1,0 +1,44 @@
+# Scrape targets for apps whose own charts could create these, but shouldn't here. They live with
+# Prometheus instead, so no other Application depends on the prometheus-operator CRDs:
+#   - The traefik chart fails to render (not just skips) a ServiceMonitor while the CRDs are
+#     missing, which would break the cluster entrypoint's Application whenever this one is absent.
+#   - gpu-operator's `dcgmExporter.serviceMonitor` would mean changing the ClusterPolicy for no gain.
+# Both exporters are already running with their defaults, so nothing changes on their side.
+# Don't also enable the charts' own monitors, or every series is scraped twice.
+
+# GPU utilisation, memory, temperature, power and clocks, from NVIDIA's dcgm-exporter (one pod per
+# GPU node, deployed by gpu-operator). Series for a GPU in use carry the consuming pod as
+# exported_pod / exported_namespace / exported_container.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: nvidia-dcgm-exporter
+  namespace: gpu-operator
+spec:
+  selector:
+    matchLabels:
+      app: nvidia-dcgm-exporter
+  endpoints:
+    - port: gpu-metrics
+      interval: 15s
+      relabelings:
+        # Which machine the GPU is in (k3s's 1050 Ti or quentin's 1080).
+        - sourceLabels: [__meta_kubernetes_pod_node_name]
+          targetLabel: node
+---
+# Requests, status codes, latency and open connections per entrypoint and per backend service,
+# from Traefik's built-in Prometheus endpoint (`metrics` entrypoint, port 9100, chart default).
+# A PodMonitor, because the chart only makes a metrics Service when its ServiceMonitor is on.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: traefik
+  namespace: traefik
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: traefik
+      app.kubernetes.io/instance: traefik-traefik
+  podMetricsEndpoints:
+    - port: metrics
+      path: /metrics
