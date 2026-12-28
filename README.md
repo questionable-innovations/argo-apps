@@ -121,8 +121,8 @@ Before the first sync:
 ## Bushline
 
 `apps/projects/bushline/bushline` serves the maps for [Bushline](https://github.com/Fallstop/Bushline):
-`tiles` answers `/v1`, `topo` (Caddy) serves the vector packs under `/topo/`, and `bushline-tunnel` is
-the way in. Both servers are pinned to quentin, whose SSD holds the files:
+`tiles` answers `/v1` and `topo` (Caddy) serves the vector packs under `/topo/`, behind one Ingress.
+Both are pinned to quentin, whose SSD holds the files:
 
 | Path on quentin | What | Size |
 |---|---|---|
@@ -132,13 +132,9 @@ the way in. Both servers are pinned to quentin, whose SSD holds the files:
 These are `hostPath` volumes, mounted read-only. The files are built on another machine and copied in over
 SSH, and are not backed up here.
 
-Two things are not in git:
-
-- **The `bushline-tiles` image** is in no registry. Its tarball is in quentin's
-  `/var/lib/rancher/k3s/agent/images/`, which k3s loads when it starts; load a new one at once with
-  `k3s ctr images import <file>`, then change the tag in the manifest.
-- **The Secret `bushline-tunnel`** holds cloudflared's `config.yml` and `credentials.json`. Until it
-  exists, the tunnel pod waits.
+The `bushline-tiles` image is in no registry. Its tarball is in quentin's
+`/var/lib/rancher/k3s/agent/images/`, which k3s loads when it starts; load a new one at once with
+`k3s ctr images import <file>`, then change the tag in the manifest.
 
 ## Helm
 

@@ -1,5 +1,5 @@
 # Bushline's map server: `tiles` answers /v1 and `topo` (Caddy) the vector Topo packs under /topo/.
-# `bushline-tunnel` is the only way in from outside. See README.md, "Bushline".
+# See README.md, "Bushline".
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -189,66 +189,35 @@ spec:
       port: 8089
       targetPort: http
 ---
-# Bushline's own tunnel, apart from the cluster's in apps/infra/cloudflared. Its hostname, routes and
-# credentials are in the Secret `bushline-tunnel`, which is not in git.
-apiVersion: apps/v1
-kind: Deployment
+apiVersion: networking.k8s.io/v1
+kind: Ingress
 metadata:
-  name: bushline-tunnel
-  labels:
-    app: bushline-tunnel
+  name: bushline
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
 spec:
-  replicas: 1
-  selector:
-    matchLabels:
-      app: bushline-tunnel
-  template:
-    metadata:
-      labels:
-        app: bushline-tunnel
-    spec:
-      automountServiceAccountToken: false
-      securityContext:
-        runAsNonRoot: true
-        runAsUser: 65532
-        runAsGroup: 65532
-        fsGroup: 65532
-        seccompProfile:
-          type: RuntimeDefault
-      containers:
-        - name: cloudflared
-          image: cloudflare/cloudflared:2026.10.0
-          args: [tunnel, --config, /etc/cloudflared/config.yml, --no-autoupdate, --metrics, 0.0.0.0:2000, run]
-          ports:
-            - name: metrics
-              containerPort: 2000
-          readinessProbe:
-            httpGet:
-              path: /ready
-              port: metrics
-          livenessProbe:
-            httpGet:
-              path: /ready
-              port: metrics
-            periodSeconds: 10
-            failureThreshold: 6
-          securityContext:
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
-            capabilities:
-              drop: [ALL]
-          resources:
-            requests:
-              cpu: 50m
-              memory: 64Mi
-            limits:
-              memory: 256Mi
-          volumeMounts:
-            - name: config
-              mountPath: /etc/cloudflared
-              readOnly: true
-      volumes:
-        - name: config
-          secret:
-            secretName: bushline-tunnel
-            defaultMode: 0440
+  ingressClassName: nginx
+  rules:
+    # Built into every installed app: a changed name cuts them off.
+    - host: cdb-bushline.jmw.nz
+      http:
+        paths:
+          - path: /v1/
+            pathType: Prefix
+            backend:
+              service:
+                name: bushline-tiles
+                port:
+                  name: http
+          - path: /topo/
+            pathType: Prefix
+            backend:
+              service:
+                name: bushline-topo
+                port:
+                  name: http
+  tls:
+    - hosts:
+        - cdb-bushline.jmw.nz
+      secretName: bushline-tls
