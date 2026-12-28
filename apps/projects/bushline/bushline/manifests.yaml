@@ -1,0 +1,254 @@
+# Bushline's map server: `tiles` answers /v1 and `topo` (Caddy) the vector Topo packs under /topo/.
+# `bushline-tunnel` is the only way in from outside. See README.md, "Bushline".
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: bushline-topo
+data:
+  Caddyfile: |
+    {
+    	admin off
+    	auto_https off
+    }
+
+    # Packs are content-named and read by HTTP Range; the JSON pointers to them are always revalidated.
+    :8089 {
+    	handle_path /topo/* {
+    		root * /srv
+    		@pointer path *.json
+    		header @pointer Cache-Control "no-cache"
+    		@pack path *.tpk *.tnk
+    		header @pack Cache-Control "public, max-age=31536000, immutable"
+    		header @pack Content-Type "application/octet-stream"
+    		file_server
+    	}
+    	respond 404
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bushline-tiles
+  labels:
+    app: bushline-tiles
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: bushline-tiles
+  template:
+    metadata:
+      labels:
+        app: bushline-tiles
+    spec:
+      automountServiceAccountToken: false
+      # The map files are on this node's SSD.
+      nodeSelector:
+        kubernetes.io/hostname: quentin.lan
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: tiles
+          # In no registry: loaded from the node's k3s image directory (README.md, "Bushline").
+          image: docker.io/library/bushline-tiles:1e5826bc
+          imagePullPolicy: Never
+          env:
+            - name: BUSHLINE_DATA_DIR
+              value: /data
+            - name: BUSHLINE_LISTEN
+              value: 0.0.0.0:8088
+          ports:
+            - name: http
+              containerPort: 8088
+          # 503 while the store's published files don't agree with each other. Not a liveness
+          # probe: a restart would not mend the store.
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+          livenessProbe:
+            tcpSocket:
+              port: http
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 512Mi
+          volumeMounts:
+            - name: store
+              mountPath: /data
+              readOnly: true
+      volumes:
+        - name: store
+          hostPath:
+            path: /mnt/k3s_appdata/bushline/tiles
+            type: Directory
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: bushline-tiles
+spec:
+  selector:
+    app: bushline-tiles
+  ports:
+    - name: http
+      port: 8088
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bushline-topo
+  labels:
+    app: bushline-topo
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: bushline-topo
+  template:
+    metadata:
+      labels:
+        app: bushline-topo
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/hostname: quentin.lan
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        fsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: caddy
+          image: caddy:2.10.2-alpine
+          ports:
+            - name: http
+              containerPort: 8089
+          readinessProbe:
+            tcpSocket:
+              port: http
+          securityContext:
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+              # The caddy binary carries this file capability; exec fails without it.
+              add: [NET_BIND_SERVICE]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          volumeMounts:
+            - name: config
+              mountPath: /etc/caddy
+              readOnly: true
+            - name: packs
+              mountPath: /srv
+              readOnly: true
+            - name: state
+              mountPath: /data
+              subPath: data
+            - name: state
+              mountPath: /config
+              subPath: config
+      volumes:
+        - name: config
+          configMap:
+            name: bushline-topo
+        - name: packs
+          hostPath:
+            path: /mnt/k3s_appdata/bushline/topo-packs
+            type: Directory
+        - name: state
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: bushline-topo
+spec:
+  selector:
+    app: bushline-topo
+  ports:
+    - name: http
+      port: 8089
+      targetPort: http
+---
+# Bushline's own tunnel, apart from the cluster's in apps/infra/cloudflared. Its hostname, routes and
+# credentials are in the Secret `bushline-tunnel`, which is not in git.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bushline-tunnel
+  labels:
+    app: bushline-tunnel
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: bushline-tunnel
+  template:
+    metadata:
+      labels:
+        app: bushline-tunnel
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: cloudflared
+          image: cloudflare/cloudflared:2026.10.0
+          args: [tunnel, --config, /etc/cloudflared/config.yml, --no-autoupdate, --metrics, 0.0.0.0:2000, run]
+          ports:
+            - name: metrics
+              containerPort: 2000
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: metrics
+          livenessProbe:
+            httpGet:
+              path: /ready
+              port: metrics
+            periodSeconds: 10
+            failureThreshold: 6
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          volumeMounts:
+            - name: config
+              mountPath: /etc/cloudflared
+              readOnly: true
+      volumes:
+        - name: config
+          secret:
+            secretName: bushline-tunnel
+            defaultMode: 0440
