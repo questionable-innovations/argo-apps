@@ -135,7 +135,7 @@ mounted as `$values` so the values file stays editable here.
 | keel | `charts.keel.sh/keel` | `1.2.3` | **Migration** — was a hand-rolled Deployment |
 | sealed-secrets | `bitnami.github.io/sealed-secrets/sealed-secrets` | `2.22.0` | New install, in `kube-system`; see "Secrets" |
 | nextcloud | `nextcloud.github.io/helm/nextcloud` | `9.4.5` | New install; see "Nextcloud" below |
-| kubeslop | `ghcr.io/laspruca/charts/kubeslop` (OCI) | `0.1.1` | **Migration** — was plain manifests; see "kubeslop" below |
+| kubeslop | `ghcr.io/laspruca/charts/kubeslop` (OCI) | `0.3.0` | **Migration** — was plain manifests; see "kubeslop" below |
 | kube-prometheus-stack | `prometheus-community.github.io/helm-charts/kube-prometheus-stack` | `94.5.0` | New install, in `monitoring`; see "Prometheus" below |
 
 Charts from an OCI registry, such as kubeslop's, also need an entry in
@@ -276,16 +276,27 @@ pbpaste | grep -oE 'eyJ[A-Za-z0-9+/=_-]+' | head -1 | tr -d '\n' \
 ### kubeslop
 
 [kubeslop](https://github.com/LaSpruca/kubeslop) is served at **https://kubeslop.qinnovate.nz**,
-behind **Cloudflare Access**, which decides who can open it. kubeslop has no sign-in of its own: it
-reads as its own service account, so everyone Access lets in sees the same thing: workloads,
-ConfigMaps, pod logs and plain `env` values, but not Secrets, and nothing can be changed. So
-credentials must be in Secrets, never in a plain `env` value or a ConfigMap, and must not be logged.
-Removing the Access application would put all of that on the internet.
+behind **Cloudflare Access**. The Cloudflare Access extension checks the token Access adds to each
+request, and kubeslop acts as that person in the cluster (impersonation, as `cf:<email>` and
+`cf:<group>`), so the role bindings in `apps/infra/kubeslop/manifests/rbac.yaml` decide what each
+person may do:
 
-It is kubeslop's own chart with `apps/infra/kubeslop/values.yaml`. `hosts` must hold the tunnel's
-public hostname: the server refuses browsers that open it under any other name.
-`allowWithoutSignIn` says that something in front signs people in; the chart refuses `hosts`
-without it.
+| Access group | Role | May |
+|---|---|---|
+| `admin` | `cluster-admin` | everything: edits, Secrets, shells |
+| `cf-access` | `kubeslop-cf-viewer` | read every kind except Secrets; no edits, shells, attach, port-forwards |
+
+Anyone Access lets through who is in neither group is refused by kubeslop. Groups come from the
+token's `custom.groups` claim, so the identity provider must pass a `groups` claim through Access.
+`cf-access` can still read ConfigMaps, pod logs and plain `env` values, so credentials must be in
+Secrets, never in a plain `env` value or a ConfigMap, and must not be logged.
+
+It is kubeslop's own chart with `apps/infra/kubeslop/values.yaml`. `signIn.host` must be the
+tunnel's public hostname: the server refuses browsers that open it under any other name. The
+`audience` there is the Access application's AUD tag; recreating that application changes it.
+`kubeslop-cf-viewer` names its API groups one by one (`*` in the core group would include Secrets),
+so a new CRD group isn't readable by `cf-access` until it is added there. Helm releases are stored
+as Secrets, so only `admin` sees them.
 
 **Moving from the old plain manifests**, once:
 
