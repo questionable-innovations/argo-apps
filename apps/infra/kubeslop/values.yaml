@@ -1,22 +1,46 @@
 # kubeslop at https://kubeslop.qinnovate.nz, through the Cloudflare tunnel (apps/infra/cloudflared)
-# and behind Cloudflare Access, which decides who can open it. kubeslop itself has no sign-in: it
-# reads as its own service account, the same for everyone Access lets in, so it stays read-only
-# and never reads Secrets. Don't add writes or Secrets here without kubeslop's own sign-in.
+# and behind Cloudflare Access. The Cloudflare Access extension checks the token Access adds to
+# every request, and kubeslop then acts as that person in the cluster (impersonation), so what each
+# of them may do is decided by the role bindings in manifests/rbac.yaml, not by kubeslop:
+#
+#   admin      -> cluster-admin: everything, including edits, Secrets and shells.
+#   cf-access  -> read everything except Secrets; no edits, shells, attach or port-forwards.
 clusterName: martin
 
-# The tunnel's public hostname, set in the Cloudflare dashboard. The server refuses browsers that
-# open it under any other name.
-hosts: [kubeslop.qinnovate.nz]
-# Cloudflare Access is the sign-in. Without it in front, this would show the cluster to anyone.
-allowWithoutSignIn: true
+signIn:
+  enabled: true
+  method: extension
+  extension: nz.laspruca.kubeslop.cloudflare-access
+  # The tunnel's public hostname, set in the Cloudflare dashboard. Browsers that open kubeslop under
+  # any other name are refused.
+  host: kubeslop.qinnovate.nz
+  # Role bindings name cf:<email> and cf:<group>. Keeps Access identities apart from the cluster's own.
+  identityPrefix: "cf:"
+  # The only groups the server may act as. Its service account can impersonate nothing else, so a
+  # group someone adds in the identity provider grants nothing here until it's listed.
+  allowedGroups: ["cf:admin", "cf:cf-access"]
+  # Still only offered to people whose own role bindings allow them: cf-access has neither.
+  allowEdit: true
+  allowShell: true
 
-rbac:
-  extraRules:
-    # The usage charts query Prometheus (apps/infra/kube-prometheus-stack) through the API
-    # server's service proxy; without this kubeslop silently falls back to its own short history.
-    # Pinned to that one service: an unscoped services/proxy would let anyone Access lets in GET
-    # any HTTP service in the cluster. The name must include the port, as the proxy path does.
-    - apiGroups: [""]
-      resources: [services/proxy]
-      resourceNames: ["prometheus-operated:http-web"]
-      verbs: [get]
+extensions:
+  - id: nz.laspruca.kubeslop.cloudflare-access
+    version: 0.1.0
+    config:
+      teamDomain: questionable-innovations.cloudflareaccess.com
+      # The kubeslop Access application's Application Audience (AUD) tag.
+      audience: 9674fff3ab648e9989860326ebdbf2ba28c9010bd472bc83bcae8dbf0b7ff94d
+      # Only people in one of these groups may use kubeslop at all; everybody else Access lets
+      # through gets a page saying they aren't allowed.
+      claims:
+        custom:
+          groups: [admin, cf-access]
+      identity:
+        user: email
+        # Groups the identity provider passes through Access land under `custom`.
+        group: custom.groups
+
+# Extensions are pulled into the pod and pulled again when it restarts. They're small, and the
+# cluster has two default StorageClasses, so a PVC would bind unpredictably.
+extensionStorage:
+  persistent: false

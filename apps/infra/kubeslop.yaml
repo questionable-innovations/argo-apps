@@ -11,7 +11,7 @@ spec:
     # kubeslop's own chart, pinned. OCI, so it needs bootstrap/repositories.yaml.
     - repoURL: ghcr.io/laspruca/charts
       chart: kubeslop
-      targetRevision: "0.2.2"
+      targetRevision: "0.3.0"
       helm:
         releaseName: kubeslop
         valueFiles:
@@ -19,6 +19,10 @@ spec:
     - repoURL: https://github.com/questionable-innovations/argo-apps.git
       targetRevision: main
       ref: values
+    # Role bindings for the people Cloudflare Access signs in. See the comments in the file.
+    - repoURL: https://github.com/questionable-innovations/argo-apps.git
+      targetRevision: main
+      path: apps/infra/kubeslop/manifests
   destination:
     server: https://kubernetes.default.svc
     namespace: kubeslop

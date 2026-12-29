@@ -1,0 +1,139 @@
+# What people signed in to kubeslop through Cloudflare Access may do. kubeslop acts as them with
+# the prefixed names from values.yaml (identityPrefix "cf:"), so these bind cf:<group>.
+
+# admin: everything.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: kubeslop-cf-admin
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cluster-admin
+subjects:
+  - apiGroup: rbac.authorization.k8s.io
+    kind: Group
+    name: cf:admin
+---
+# cf-access: read every kind, cluster-scoped ones included, but never Secrets, and nothing that
+# writes or reaches into a container (pods/exec, pods/attach, pods/portforward, services/proxy,
+# nodes/proxy). The built-in `view` role is too narrow here: it leaves out nodes, PVs, CRDs, RBAC
+# and storage classes.
+#
+# The core group is spelled out, because "*" there would include secrets. Other groups take "*",
+# with read verbs only. A new CRD group isn't readable until it's added below.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kubeslop-cf-viewer
+rules:
+  - apiGroups: [""]
+    resources:
+      - bindings
+      - componentstatuses
+      - configmaps
+      - endpoints
+      - events
+      - limitranges
+      - namespaces
+      - namespaces/status
+      - nodes
+      - nodes/status
+      - persistentvolumeclaims
+      - persistentvolumeclaims/status
+      - persistentvolumes
+      - persistentvolumes/status
+      - pods
+      - pods/log
+      - pods/status
+      - pods/ephemeralcontainers
+      - podtemplates
+      - replicationcontrollers
+      - replicationcontrollers/scale
+      - replicationcontrollers/status
+      - resourcequotas
+      - resourcequotas/status
+      - serviceaccounts
+      - services
+      - services/status
+    verbs: [get, list, watch]
+  - apiGroups:
+      # Built in.
+      - admissionregistration.k8s.io
+      - apiextensions.k8s.io
+      - apiregistration.k8s.io
+      - apps
+      - autoscaling
+      - batch
+      - certificates.k8s.io
+      - coordination.k8s.io
+      - discovery.k8s.io
+      - events.k8s.io
+      - flowcontrol.apiserver.k8s.io
+      - metrics.k8s.io
+      - networking.k8s.io
+      - node.k8s.io
+      - policy
+      - rbac.authorization.k8s.io
+      - resource.k8s.io
+      - scheduling.k8s.io
+      - storage.k8s.io
+      # From the apps in this repo.
+      - acme.cert-manager.io
+      - appprotect.f5.com
+      - appprotectdos.f5.com
+      - argoproj.io
+      - bitnami.com
+      - cert-manager.io
+      - externaldns.nginx.org
+      - helm.cattle.io
+      - hub.traefik.io
+      - k3s.cattle.io
+      - k8s.nginx.org
+      - monitoring.coreos.com
+      - nfd.k8s-sigs.io
+      - nvidia.com
+      - traefik.io
+    resources: ["*"]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: kubeslop-cf-viewer
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: kubeslop-cf-viewer
+subjects:
+  - apiGroup: rbac.authorization.k8s.io
+    kind: Group
+    name: cf:cf-access
+---
+# The usage charts query Prometheus (apps/infra/kube-prometheus-stack) through the API server's
+# service proxy, as whoever is looking. Pinned to that one service: an unscoped services/proxy
+# would let them GET any HTTP service in the cluster. The name includes the port, as the path does.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: kubeslop-cf-prometheus
+  namespace: monitoring
+rules:
+  - apiGroups: [""]
+    resources: [services/proxy]
+    resourceNames: ["prometheus-operated:http-web", "prometheus-operated:9090"]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: kubeslop-cf-prometheus
+  namespace: monitoring
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: kubeslop-cf-prometheus
+subjects:
+  - apiGroup: rbac.authorization.k8s.io
+    kind: Group
+    name: cf:cf-access
