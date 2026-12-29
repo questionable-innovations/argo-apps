@@ -195,7 +195,9 @@ metadata:
   name: bushline
   annotations:
     cert-manager.io/cluster-issuer: letsencrypt-prod
-    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    # Cloudflare in front already sends http to https. A second redirect here would loop
+    # if its SSL mode ever fetched from this host over http.
+    nginx.ingress.kubernetes.io/ssl-redirect: "false"
 spec:
   ingressClassName: nginx
   rules:

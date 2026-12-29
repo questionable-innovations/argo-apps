@@ -129,6 +129,9 @@ Both are pinned to quentin, whose SSD holds the files:
 | `/mnt/k3s_appdata/bushline/tiles` | tile store (releases, objects, live alerts) | 304 GiB |
 | `/mnt/k3s_appdata/bushline/topo-packs` | vector Topo packs and their JSON pointers | 4 GiB |
 
+The DNS record must stay proxied by Cloudflare. Its requests always accept gzip; for a client that doesn't say,
+Traefik unpacks the tiles itself and drops their length.
+
 These are `hostPath` volumes, mounted read-only. The files are built on another machine and copied in over
 SSH, and are not backed up here.
 
