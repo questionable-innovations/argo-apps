@@ -135,9 +135,8 @@ Traefik unpacks the tiles itself and drops their length.
 These are `hostPath` volumes, mounted read-only. The files are built on another machine and copied in over
 SSH, and are not backed up here.
 
-The `bushline-tiles` image is in no registry. Its tarball is in quentin's
-`/var/lib/rancher/k3s/agent/images/`, which k3s loads when it starts; load a new one at once with
-`k3s ctr images import <file>`, then change the tag in the manifest.
+Bushline's CI publishes `ghcr.io/fallstop/bushline-tiles`, and keel rolls the Deployment when the tag
+`main` changes. To go back, put a commit's tag (its first eight characters) in the manifest and sync.
 
 ## Helm
 

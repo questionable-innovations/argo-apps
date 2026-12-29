@@ -31,8 +31,21 @@ metadata:
   name: bushline-tiles
   labels:
     app: bushline-tiles
+  annotations:
+    # A push to Bushline's main that changes the tile server is live a minute after its CI job.
+    # match-tag: roll when `main` is a new image, never to another tag.
+    keel.sh/policy: force
+    keel.sh/match-tag: "true"
+    keel.sh/trigger: poll
+    keel.sh/pollSchedule: "@every 1m"
 spec:
   replicas: 1
+  # The old one serves until the new one is ready.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
   selector:
     matchLabels:
       app: bushline-tiles
@@ -53,9 +66,9 @@ spec:
           type: RuntimeDefault
       containers:
         - name: tiles
-          # In no registry: loaded from the node's k3s image directory (README.md, "Bushline").
-          image: docker.io/library/bushline-tiles:16c91a8a
-          imagePullPolicy: Never
+          # To go back, name a commit's tag here in place of `main` and sync.
+          image: ghcr.io/fallstop/bushline-tiles:main
+          imagePullPolicy: Always
           env:
             - name: BUSHLINE_DATA_DIR
               value: /data
