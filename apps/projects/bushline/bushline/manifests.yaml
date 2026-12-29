@@ -86,6 +86,11 @@ spec:
           livenessProbe:
             tcpSocket:
               port: http
+          # Traefik sends requests here for a moment after a rollout has moved on.
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
