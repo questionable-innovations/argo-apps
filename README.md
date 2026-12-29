@@ -46,7 +46,7 @@ directory:
 | `media` | `apps/media/*` | `media` |
 | `games` | `apps/games/*` | `games` |
 | `minecraft` | `apps/minecraft/*` (values for `charts/minecraft`) | `games` |
-| `projects` | `apps/projects/*/*` | the `<namespace>` path segment (`rebnz`, `russell`, `default`) |
+| `projects` | `apps/projects/*/*` | the `<namespace>` path segment (`rebnz`, `russell`, `default`, `bushline`) |
 
 A new projects namespace also needs adding to the `projects` AppProject's `destinations` and
 to `static/manifests/namespaces.yaml`.
@@ -68,7 +68,7 @@ so there is nothing to generate.
 | `apps/media` | `media` | plex, jellyfin, sonarr, radarr, prowlarr, nzbget, qbittorrent, overseerr, jellyseerr, tautulli, cleanuparr, storyteller, tdarr |
 | `apps/games` | `games` | caleb-mc, vanilla-mc, divine-journey, mc-router |
 | `apps/minecraft` | `games` | craft |
-| `apps/projects/<ns>` | `rebnz`, `russell`, `default` | docuseal, domainmod, grafana, uptime-kuma, pingvin-share, stirling-pdf, tailscale, falderia, mcp-servers, ghost |
+| `apps/projects/<ns>` | `rebnz`, `russell`, `default`, `bushline` | docuseal, domainmod, grafana, uptime-kuma, pingvin-share, stirling-pdf, tailscale, falderia, mcp-servers, ghost, bushline |
 | `apps/infra` | various | cert-manager, gpu-operator, ingress-nginx, traefik, keel, sealed-secrets, nextcloud, democratic-csi ×2, cloudflared, kubeslop, kube-prometheus-stack |
 
 `tdarr` is one Application covering the `tdarr` and `tdarr-node` StatefulSets, the two
@@ -117,6 +117,26 @@ Before the first sync:
 1. Make the `mc-language-enforcer-sidecar` ghcr package public, or the judge sidecar can't pull.
 2. Point DNS for `craft.qinnovate.nz` and `files-craft.qinnovate.nz` at the house.
 3. Forward 25565/tcp and 24454/udp on the router to 192.168.1.251.
+
+## Bushline
+
+`apps/projects/bushline/bushline` serves the maps for [Bushline](https://github.com/Fallstop/Bushline):
+`tiles` answers `/v1` and `topo` (Caddy) serves the vector packs under `/topo/`, behind one Ingress.
+Both are pinned to quentin, whose SSD holds the files:
+
+| Path on quentin | What | Size |
+|---|---|---|
+| `/mnt/k3s_appdata/bushline/tiles` | tile store (releases, objects, live alerts) | 304 GiB |
+| `/mnt/k3s_appdata/bushline/topo-packs` | vector Topo packs and their JSON pointers | 4 GiB |
+
+The DNS record must stay proxied by Cloudflare. Its requests always accept gzip; for a client that doesn't say,
+Traefik unpacks the tiles itself and drops their length.
+
+These are `hostPath` volumes, mounted read-only. The files are built on another machine and copied in over
+SSH, and are not backed up here.
+
+Bushline's CI publishes `ghcr.io/fallstop/bushline-tiles`, and keel rolls the Deployment when the tag
+`main` changes. To go back, put a commit's tag (its first eight characters) in the manifest and sync.
 
 ## Helm
 

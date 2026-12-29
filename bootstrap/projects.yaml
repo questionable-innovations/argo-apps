@@ -114,7 +114,7 @@ metadata:
     argocd.argoproj.io/sync-options: Prune=false
     argocd.argoproj.io/sync-wave: "-1"
 spec:
-  description: Self-hosted projects and tools, spread across the rebnz/russell/default namespaces.
+  description: Self-hosted projects and tools, spread across the rebnz/russell/default/bushline namespaces.
   sourceRepos:
     - https://github.com/questionable-innovations/argo-apps.git
   destinations:
@@ -124,6 +124,8 @@ spec:
       namespace: russell
     - server: https://kubernetes.default.svc
       namespace: default
+    - server: https://kubernetes.default.svc
+      namespace: bushline
   namespaceResourceWhitelist:
     - group: '*'
       kind: '*'
