@@ -54,7 +54,7 @@ spec:
       containers:
         - name: tiles
           # In no registry: loaded from the node's k3s image directory (README.md, "Bushline").
-          image: docker.io/library/bushline-tiles:1e5826bc
+          image: docker.io/library/bushline-tiles:16c91a8a
           imagePullPolicy: Never
           env:
             - name: BUSHLINE_DATA_DIR
